@@ -35,13 +35,50 @@ const form = document.querySelector("#composer");
 const input = document.querySelector("#message");
 const sendButton = document.querySelector("#send");
 const finishButton = document.querySelector("#finish");
+const downloadButton = document.querySelector("#download");
 const feedback = document.querySelector("#feedback");
 const feedbackText = document.querySelector("#feedback-text");
 
 let engine;
 let transcript = [];
+let latestScores = null;
 let busy = false;
 let finished = false;
+
+function downloadConversation() {
+  if (!transcript.length) return;
+  const lines = [
+    "SIMULA-PSI 2.0 · Caso Olivia",
+    "Primera sesión de evaluación",
+    `Descargado: ${new Date().toLocaleString("es-ES")}`,
+    "",
+    "CONVERSACIÓN",
+    ...numberedDialogue().map(({ id, role, content }) =>
+      `${id} · ${role === "user" ? "Estudiante" : "Oli"}: ${content}`
+    ),
+  ];
+  if (latestScores) {
+    lines.push("", "FEEDBACK FORMATIVO AUTOMÁTICO", `Puntuación total: ${latestScores.reduce((sum, item) => sum + item.score, 0)}/10`);
+    latestScores.forEach((item, index) => {
+      lines.push("", `${CRITERIA[index].name}: ${item.score}/2`, item.reason || "Revisar con el profesorado.");
+      if (item.evidence) {
+        lines.push(`Evidencia ${item.evidence.id} (${item.evidence.role === "user" ? "estudiante" : "Oli"}): ${item.evidence.content}`);
+      }
+    });
+    lines.push("", "Feedback provisional: requiere supervisión docente.");
+  }
+  const blob = new Blob([lines.join("\n") + "\n"], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `SIMULA-PSI_Olivia_${new Date().toISOString().slice(0, 10)}.txt`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+downloadButton.addEventListener("click", downloadConversation);
 
 function isClosingMessage(text) {
   const normalized = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -182,11 +219,14 @@ function setBusy(value) {
   input.disabled = value || finished;
   sendButton.disabled = value || finished;
   finishButton.disabled = value || finished;
+  downloadButton.disabled = value;
 }
 
 function begin() {
   transcript = [];
+  latestScores = null;
   finished = false;
+  downloadButton.textContent = "Descargar conversación";
   messages.replaceChildren();
   feedback.hidden = true;
   feedbackText.textContent = "";
@@ -215,7 +255,7 @@ loadButton.addEventListener("click", async () => {
     }
     status.textContent = "Descargando el modelo. Mantén esta pestaña abierta...";
     progress.hidden = false;
-    const { CreateMLCEngine } = await import("https://esm.run/@mlc-ai/web-llm@0.2.89");
+    const { CreateMLCEngine } = await import("https://esm.run/@mlc-ai/web-llm@0.2.82");
     engine = await CreateMLCEngine(MODEL, {
       initProgressCallback: (report) => {
         if (typeof report.progress === "number") {
@@ -263,7 +303,10 @@ form.addEventListener("submit", async (event) => {
     answered = true;
   } catch (error) {
     pending.className = "bubble system";
-    pending.textContent = `No se ha podido obtener la respuesta. ${error.message || "Inténtalo de nuevo."}`;
+    const disposed = /already been disposed|device lost/i.test(String(error.message || ""));
+    pending.textContent = disposed
+      ? "La GPU ha interrumpido el modelo. Cierra completamente el navegador, vuelve a abrir la página e inicia una nueva entrevista."
+      : `No se ha podido obtener la respuesta. ${error.message || "Inténtalo de nuevo."}`;
     transcript.pop();
     input.value = text;
   } finally {
@@ -288,10 +331,12 @@ async function finishSession() {
   try {
     const scores = await evaluateInterview((message) => { pending.textContent = message; });
     pending.remove();
+    latestScores = scores;
     finished = true;
     form.hidden = true;
     finishButton.hidden = true;
     showFeedback(scores);
+    downloadButton.textContent = "Descargar conversación y feedback";
     feedback.hidden = false;
     feedback.scrollIntoView({ behavior: "smooth", block: "nearest" });
   } catch (error) {
