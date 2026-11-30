@@ -23,7 +23,7 @@
         <p id="status" role="status" aria-live="polite">Puedes empezar cuando estés preparado/a.</p>
         <progress id="progress" value="0" max="1" hidden aria-label="Descarga del modelo"></progress>
         <button id="load" type="button">Empezar evaluación</button>
-        <p class="hint">La primera vez, el dispositivo descargará el modelo de la simulación. Usa Wi-Fi y deja esta pestaña abierta mientras se prepara.</p>
+        <p class="hint">Necesitas un ordenador con GPU compatible. La primera vez se descargará el modelo de simulación, que requiere unos 3,4 GB de memoria gráfica. Usa Wi-Fi y mantén esta pestaña abierta mientras se prepara; las respuestas aparecerán progresivamente.</p>
       </div>
     </section>
     <section id="session" class="session" aria-labelledby="chat-title" hidden>
@@ -31,6 +31,7 @@
         <div>
           <span class="eyebrow">Caso Olivia · Primera sesión</span>
           <h2 id="chat-title">Entrevista con Oli</h2>
+          <p id="latency" class="hint" aria-live="polite"></p>
         </div>
         <div class="session-actions">
           <button id="download" type="button" class="quiet">Descargar conversación</button>
